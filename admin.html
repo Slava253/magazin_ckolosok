@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Админ | Колосок</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Экран входа -->
+<div id="screenLogin" class="auth-box">
+  <h2>🛡️ Вход для администратора</h2>
+  <div class="form-group"><label>Логин</label><input id="loginInput" type="text" maxlength="32"></div>
+  <div class="form-group"><label>Пароль</label><input id="passwordInput" type="password"></div>
+  <button id="loginBtn" style="width:100%">Войти</button>
+  <div id="loginMsg" class="message" style="display:none"></div>
+  <div style="text-align:center;margin-top:14px;font-size:.85rem"><a href="index.html">← На главную</a></div>
+</div>
+
+<!-- Экран админа -->
+<div id="screenAdmin" class="container" style="display:none">
+  <div class="header-row">
+    <h2>🛡️ Админ-панель</h2>
+    <button id="logoutBtn" class="btn-warning">Выйти</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="requests">📝 Заявки</button>
+    <button class="tab-btn" data-tab="shops">🏪 Магазины</button>
+  </div>
+
+  <div id="tab-requests" class="tab-panel active">
+    <h3>Заявки на подключение магазинов</h3>
+    <div id="requestsList"><div class="message">Загрузка...</div></div>
+  </div>
+
+  <div id="tab-shops" class="tab-panel">
+    <h3>Магазины в сети</h3>
+    <div id="shopsList"><div class="message">Загрузка...</div></div>
+  </div>
+</div>
+
+<!-- Модалка одобрения -->
+<div id="modalApprove" class="modal">
+  <div class="modal-box">
+    <h3>✅ Одобрить заявку</h3>
+    <p style="color:#b9d2a5;font-size:.85rem;margin-bottom:12px">
+      Логин и пароль будут выданы кассиру магазина.
+    </p>
+    <div class="form-group"><label>Логин кассира</label><input id="approveLogin"></div>
+    <div class="form-group"><label>Пароль</label><input id="approvePass" type="text"></div>
+    <div id="approveMsg" class="message" style="display:none"></div>
+    <div class="modal-actions">
+      <button id="approveConfirmBtn" class="btn-success">Создать магазин</button>
+      <button id="approveCancelBtn" class="btn-warning">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { db } from "./js/firebase-config.js";
+import { collection, getDocs, doc, deleteDoc, updateDoc, addDoc, setDoc, serverTimestamp, query, where, writeBatch }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
+import { loginStaff, logoutStaff, watchAuth } from "./js/auth-staff.js";
+import { randomLogin, randomPassword, escapeHtml } from "./js/utils.js";
+
+let me = null;
+let pendingRequest = null;
+
+watchAuth(async (u) => {
+  if (!u || u.role !== "admin") return;
+  me = u;
+  showAdmin();
+});
+
+function msg(id, text, type="") {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = "message " + type;
+  el.style.display = text ? "block" : "none";
+}
+
+document.getElementById("loginBtn").onclick = async () => {
+  const login = document.getElementById("loginInput").value.trim();
+  const pass = document.getElementById("passwordInput").value;
+  if (!login || !pass) { msg("loginMsg", "Заполните поля", "error"); return; }
+  document.getElementById("loginBtn").disabled = true;
+  try {
+    const u = await loginStaff(login, pass);
+    if (u.role !== "admin") {
+      msg("loginMsg", "Это не администратор", "error");
+      await logoutStaff();
+      return;
+    }
+    me = u;
+    showAdmin();
+  } catch (e) {
+    msg("loginMsg", e.message, "error");
+  } finally {
+    document.getElementById("loginBtn").disabled = false;
+  }
+};
+
+function showAdmin() {
+  document.getElementById("screenLogin").style.display = "none";
+  document.getElementById("screenAdmin").style.display = "block";
+  loadRequests();
+  loadShops();
+}
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await logoutStaff();
+  location.reload();
+};
+
+// ---------- Заявки ----------
+async function loadRequests() {
+  const box = document.getElementById("requestsList");
+  box.innerHTML = '<div class="message">Загрузка...</div>';
+  try {
+    const snap = await getDocs(query(collection(db, "shop_requests"), where("status", "==", "pending")));
+    if (snap.empty) { box.innerHTML = '<div class="message">Нет новых заявок</div>'; return; }
+    box.innerHTML = "";
+    snap.forEach(d => {
+      const r = d.data();
+      const date = r.createdAt?.toDate ? r.createdAt.toDate().toLocaleString("ru-RU") : "—";
+      const card = document.createElement("div");
+      card.className = "list-card";
+      card.innerHTML = `
+        <div>
+          <strong>${escapeHtml(r.directorName)}</strong><br>
+          <small>${escapeHtml(r.directorPhone)}</small><br>
+          <small>${escapeHtml(r.address)}</small><br>
+          <small style="color:#6f8f5e">${escapeHtml(date)}</small>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-success" data-approve="${d.id}">Принять</button>
+          <button class="btn-danger" data-reject="${d.id}">Отклонить</button>
+        </div>
+      `;
+      box.appendChild(card);
+    });
+
+    box.querySelectorAll("[data-reject]").forEach(b => {
+      b.onclick = async () => {
+        if (!confirm("Отклонить заявку и удалить её?")) return;
+        await deleteDoc(doc(db, "shop_requests", b.dataset.reject));
+        await loadRequests();
+      };
+    });
+    box.querySelectorAll("[data-approve]").forEach(b => {
+      b.onclick = async () => {
+        const snapR = await getDocs(collection(db, "shop_requests"));
+        snapR.forEach(d => {
+          if (d.id === b.dataset.approve) {
+            pendingRequest = { id: d.id, ...d.data() };
+          }
+        });
+        openApproveModal(pendingRequest);
+      };
+    });
+  } catch (e) {
+    box.innerHTML = `<div class="message error">Ошибка: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function openApproveModal(req) {
+  document.getElementById("approveLogin").value = randomLogin("mag");
+  document.getElementById("approvePass").value = randomPassword(10);
+  msg("approveMsg", "");
+  document.getElementById("modalApprove").classList.add("active");
+}
+
+document.getElementById("approveCancelBtn").onclick = () => {
+  document.getElementById("modalApprove").classList.remove("active");
+};
+
+document.getElementById("approveConfirmBtn").onclick = async () => {
+  const login = document.getElementById("approveLogin").value.trim().toLowerCase();
+  const password = document.getElementById("approvePass").value;
+  if (!/^[a-z0-9_-]{3,32}$/.test(login)) {
+    msg("approveMsg", "Логин: 3–32 символа, латиница/цифры/_/-", "error"); return;
+  }
+  if (!password || password.length < 6) {
+    msg("approveMsg", "Пароль минимум 6 символов", "error"); return;
+  }
+
+  document.getElementById("approveConfirmBtn").disabled = true;
+  try {
+    // 1) Создаём магазин
+    const shopRef = doc(collection(db, "shops"));
+    await setDoc(shopRef, {
+      name: pendingRequest.address,
+      address: pendingRequest.address,
+      directorName: pendingRequest.directorName,
+      directorPhone: pendingRequest.directorPhone,
+      cashierLogin: login,
+      createdAt: serverTimestamp()
+    });
+
+    // 2) Создаём кассира через Cloud Function
+    const createCashier = httpsCallable(await import("./js/firebase-config.js").then(m => m.functions), "createCashier");
+    try {
+      await createCashier({
+        login, password,
+        shopId: shopRef.id,
+        name: pendingRequest.directorName
+      });
+    } catch (cfErr) {
+      // Если Cloud Function не задеплоена — покажем инструкцию
+      msg("approveMsg",
+        `Магазин создан (id: ${shopRef.id}), но создать кассира автоматически не удалось (${cfErr.message}). ` +
+        `Создайте пользователя вручную: Authentication → Add user → email="${login}@kassa.local", ` +
+        `пароль="${password}". Затем в Firestore: users/{uid} → role:"cashier", shopId:"${shopRef.id}", login:"${login}".`,
+        "error");
+      // Откатывать магазин не будем — админ донастроит вручную
+      await updateDoc(doc(db, "shop_requests", pendingRequest.id), { status: "approved", shopId: shopRef.id });
+      document.getElementById("approveConfirmBtn").disabled = false;
+      return;
+    }
+
+    // 3) Обновляем заявку
+    await updateDoc(doc(db, "shop_requests", pendingRequest.id), {
+      status: "approved", shopId: shopRef.id
+    });
+
+    msg("approveMsg", `✅ Магазин создан. Логин: ${login}, пароль: ${password}. Передайте кассиру!`, "ok");
+    await loadRequests();
+    await loadShops();
+    setTimeout(() => document.getElementById("modalApprove").classList.remove("active"), 4000);
+  } catch (e) {
+    msg("approveMsg", "Ошибка: " + e.message, "error");
+  } finally {
+    document.getElementById("approveConfirmBtn").disabled = false;
+  }
+};
+
+// ---------- Магазины ----------
+async function loadShops() {
+  const box = document.getElementById("shopsList");
+  box.innerHTML = '<div class="message">Загрузка...</div>';
+  try {
+    const snap = await getDocs(collection(db, "shops"));
+    if (snap.empty) { box.innerHTML = '<div class="message">Магазинов пока нет</div>'; return; }
+    box.innerHTML = "";
+    snap.forEach(d => {
+      const s = d.data();
+      const card = document.createElement("div");
+      card.className = "list-card";
+      card.innerHTML = `
+        <div>
+          <strong>${escapeHtml(s.name || "")}</strong><br>
+          <small>${escapeHtml(s.address || "")}</small><br>
+          <small>Директор: ${escapeHtml(s.directorName || "—")} · ${escapeHtml(s.directorPhone || "—")}</small><br>
+          <small>Логин кассира: <code style="color:#ffd966">${escapeHtml(s.cashierLogin || "—")}</code></small>
+        </div>
+        <button class="btn-danger" data-del="${d.id}">Удалить</button>
+      `;
+      box.appendChild(card);
+    });
+    box.querySelectorAll("[data-del]").forEach(b => {
+      b.onclick = async () => {
+        if (!confirm("Удалить магазин? Это также удалит его товары.")) return;
+        const shopId = b.dataset.del;
+        // Удалить товары
+        const products = await getDocs(collection(db, `shops/${shopId}/products`));
+        const batch = writeBatch(db);
+        products.forEach(p => batch.delete(p.ref));
+        batch.delete(doc(db, "shops", shopId));
+        await batch.commit();
+        await loadShops();
+      };
+    });
+  } catch (e) {
+    box.innerHTML = `<div class="message error">Ошибка: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+// ---------- Вкладки ----------
+document.querySelectorAll(".tab-btn").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    document.getElementById("tab-" + b.dataset.tab).classList.add("active");
+  };
+});
+</script>
+</body>
+</html>
