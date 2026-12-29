@@ -123,10 +123,11 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
   </div>
 </div>
 
-<!-- ===== CLIENT LOGIN ===== -->
+<!-- ===== CLIENT LOGIN / REGISTER ===== -->
 <div id="screen-client-login" class="screen">
   <div class="auth-box">
     <h2>👤 Вход для клиента</h2>
+
     <div id="client-step-phone">
       <div class="form-group">
         <label>Номер телефона</label>
@@ -134,7 +135,28 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
       </div>
       <button id="clientPhoneNextBtn" class="btn-block">Продолжить</button>
       <div id="clientPhoneMsg" class="message" style="display:none"></div>
+      <div style="text-align:center;margin-top:14px;font-size:.85rem;color:#b9d2a5">
+        Нет аккаунта? <button class="link-btn" id="clientShowRegisterBtn">Зарегистрироваться</button>
+      </div>
     </div>
+
+    <div id="client-step-register" style="display:none">
+      <p class="hint">Регистрация нового клиента</p>
+      <div class="form-group">
+        <label>Номер телефона</label>
+        <input id="clientRegPhoneInput" type="tel" placeholder="+7 (___) ___-__-__" autocomplete="tel">
+      </div>
+      <div class="form-group">
+        <label>ФИО</label>
+        <input id="clientRegNameInput" type="text" placeholder="Иван Иванов">
+      </div>
+      <button id="clientRegisterBtn" class="btn-block">Создать аккаунт</button>
+      <div id="clientRegMsg" class="message" style="display:none"></div>
+      <div style="text-align:center;margin-top:14px;font-size:.85rem;color:#b9d2a5">
+        Уже есть аккаунт? <button class="link-btn" id="clientBackToLoginBtn">Войти</button>
+      </div>
+    </div>
+
     <div id="client-step-pin-enter" style="display:none">
       <p class="hint">Введите PIN для входа</p>
       <div class="form-group">
@@ -144,8 +166,9 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
       <button id="clientPinEnterBtn" class="btn-block">Войти</button>
       <div id="clientPinEnterMsg" class="message" style="display:none"></div>
     </div>
+
     <div id="client-step-pin-setup" style="display:none">
-      <p class="hint">Вы зарегистрированы! Придумайте PIN для защиты карты.</p>
+      <p class="hint">Придумайте PIN — он защитит вашу карту.</p>
       <div class="form-group">
         <label>PIN (4 цифры)</label>
         <input id="clientPinNewInput" type="password" inputmode="numeric" maxlength="4">
@@ -157,6 +180,7 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
       <button id="clientPinSetupBtn" class="btn-block">Создать PIN</button>
       <div id="clientPinSetupMsg" class="message" style="display:none"></div>
     </div>
+
     <div class="back-link"><button class="link-btn" data-back>← На главную</button></div>
   </div>
 </div>
@@ -280,11 +304,11 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
   </div>
 </div>
 
-<!-- ===== ADMIN LOGIN ===== -->
+<!-- ===== ADMIN LOGIN (no email!) ===== -->
 <div id="screen-admin-login" class="screen">
   <div class="auth-box">
     <h2>🛡️ Вход для администратора</h2>
-    <div class="form-group"><label>Логин</label><input id="adminLoginInput" type="text" maxlength="32"></div>
+    <div class="form-group"><label>Логин</label><input id="adminLoginInput" type="text" maxlength="32" placeholder="admin"></div>
     <div class="form-group"><label>Пароль</label><input id="adminPasswordInput" type="password"></div>
     <button id="adminLoginBtn" class="btn-block">Войти</button>
     <div id="adminLoginMsg" class="message" style="display:none"></div>
@@ -428,8 +452,9 @@ let currentCashier = null;
 let currentAdmin = null;
 let products = [];
 let cart = [];
-let scannedClient = null; // клиент, отсканированный в кассе
+let scannedClient = null;
 let pendingRequest = null;
+let pendingRegPhone = null;
 
 // ===== SCREEN =====
 function showScreen(name) {
@@ -532,7 +557,7 @@ async function findClient(phone) {
 async function clientLogin(phone, pin) {
   const p = normalizePhone(phone);
   const client = await findClient(p);
-  if (!client) throw new Error('Вы не зарегистрированы. Обратитесь на кассу.');
+  if (!client) throw new Error('Вы не зарегистрированы.');
   if (!client.pinHash) throw new Error('PIN не установлен. Сначала создайте PIN.');
   const h = await hashPin(p, pin);
   if (h !== client.pinHash) throw new Error('Неверный PIN');
@@ -544,7 +569,7 @@ async function clientSetupPin(phone, pin) {
   const p = normalizePhone(phone);
   const h = await hashPin(p, pin);
   const client = await findClient(p);
-  if (!client) throw new Error('Клиент не найден. Обратитесь на кассу.');
+  if (!client) throw new Error('Клиент не найден.');
   const patch = { pinHash: h, updatedAt: serverTimestamp() };
   if (!client.qrCode) {
     patch.qrCode = generateQRCode();
@@ -553,6 +578,21 @@ async function clientSetupPin(phone, pin) {
   await updateDoc(doc(db, 'clients', p), patch);
   localStorage.setItem('clientPhone', p);
   return await findClient(p);
+}
+async function clientSelfRegister(phone, name) {
+  const p = normalizePhone(phone);
+  if (p.length !== 11 || !p.startsWith('7')) throw new Error('Некорректный номер телефона');
+  if (!name || name.trim().length < 2) throw new Error('Введите ФИО');
+  const existing = await findClient(p);
+  if (existing) throw new Error('Этот телефон уже зарегистрирован. Войдите.');
+  await setDoc(doc(db, 'clients', p), {
+    phone: p, name: name.trim(),
+    pinHash: null, qrCode: null,
+    createdAt: serverTimestamp(),
+    selfRegistered: true
+  });
+  pendingRegPhone = p;
+  return { phone: p, name: name.trim() };
 }
 
 // ===== ROLE BUTTONS =====
@@ -577,10 +617,19 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 
 // ===== PHONE MASK =====
 applyPhoneMask(document.getElementById('clientPhoneInput'));
+applyPhoneMask(document.getElementById('clientRegPhoneInput'));
 applyPhoneMask(document.getElementById('reqDirectorPhone'));
 applyPhoneMask(document.getElementById('cliPhoneInput'));
 
 // ===== CLIENT FLOW =====
+function clientShowStep(step) {
+  document.getElementById('client-step-phone').style.display = step === 'phone' ? 'block' : 'none';
+  document.getElementById('client-step-register').style.display = step === 'register' ? 'block' : 'none';
+  document.getElementById('client-step-pin-enter').style.display = step === 'pin-enter' ? 'block' : 'none';
+  document.getElementById('client-step-pin-setup').style.display = step === 'pin-setup' ? 'block' : 'none';
+}
+
+// Шаг «телефон → продолжить»
 document.getElementById('clientPhoneNextBtn').onclick = async () => {
   const raw = document.getElementById('clientPhoneInput').value;
   const p = normalizePhone(raw);
@@ -593,36 +642,67 @@ document.getElementById('clientPhoneNextBtn').onclick = async () => {
   try {
     const c = await findClient(p);
     if (!c) {
-      msg('clientPhoneMsg', 'Вы не найдены в базе. Обратитесь на кассу магазина — вас зарегистрируют по номеру телефона.', 'error');
-      return;
+      msg('clientPhoneMsg', 'Вы не найдены. Нажмите «Зарегистрироваться» ниже.', 'error'); return;
     }
-    document.getElementById('client-step-phone').style.display = 'none';
-    if (c.pinHash) {
-      document.getElementById('client-step-pin-enter').style.display = 'block';
-      document.getElementById('clientPinEnterInput').focus();
-    } else {
-      document.getElementById('client-step-pin-setup').style.display = 'block';
-      document.getElementById('clientPinNewInput').focus();
-    }
+    pendingRegPhone = p;
+    if (c.pinHash) { clientShowStep('pin-enter'); document.getElementById('clientPinEnterInput').focus(); }
+    else { clientShowStep('pin-setup'); document.getElementById('clientPinNewInput').focus(); }
   } catch (e) {
     msg('clientPhoneMsg', 'Ошибка: ' + e.message, 'error');
   } finally { btn.disabled = false; }
 };
 
+// Переход к регистрации
+document.getElementById('clientShowRegisterBtn').onclick = () => {
+  msg('clientRegMsg', '');
+  const phone = document.getElementById('clientPhoneInput').value;
+  if (phone) document.getElementById('clientRegPhoneInput').value = phone;
+  clientShowStep('register');
+  document.getElementById('clientRegPhoneInput').focus();
+};
+document.getElementById('clientBackToLoginBtn').onclick = () => {
+  msg('clientRegMsg', '');
+  clientShowStep('phone');
+};
+
+// Регистрация
+document.getElementById('clientRegisterBtn').onclick = async () => {
+  const phone = document.getElementById('clientRegPhoneInput').value;
+  const name = document.getElementById('clientRegNameInput').value.trim();
+  if (normalizePhone(phone).length !== 11) {
+    msg('clientRegMsg', 'Введите корректный номер', 'error'); return;
+  }
+  if (!name) { msg('clientRegMsg', 'Введите ФИО', 'error'); return; }
+  const btn = document.getElementById('clientRegisterBtn');
+  btn.disabled = true;
+  try {
+    await clientSelfRegister(phone, name);
+    msg('clientRegMsg', '✅ Аккаунт создан! Придумайте PIN.', 'ok');
+    setTimeout(() => {
+      msg('clientRegMsg', '');
+      clientShowStep('pin-setup');
+      document.getElementById('clientPinNewInput').focus();
+    }, 800);
+  } catch (e) {
+    msg('clientRegMsg', e.message, 'error');
+  } finally { btn.disabled = false; }
+};
+
+// Вход по PIN
 document.getElementById('clientPinEnterBtn').onclick = async () => {
   const pin = document.getElementById('clientPinEnterInput').value;
   if (!/^\d{4}$/.test(pin)) { msg('clientPinEnterMsg', 'PIN — 4 цифры', 'error'); return; }
   const btn = document.getElementById('clientPinEnterBtn');
   btn.disabled = true;
   try {
-    const p = normalizePhone(document.getElementById('clientPhoneInput').value);
-    currentClient = await clientLogin(p, pin);
+    currentClient = await clientLogin(pendingRegPhone, pin);
     enterClientMain();
   } catch (e) {
     msg('clientPinEnterMsg', e.message, 'error');
   } finally { btn.disabled = false; }
 };
 
+// Создание PIN
 document.getElementById('clientPinSetupBtn').onclick = async () => {
   const pin1 = document.getElementById('clientPinNewInput').value;
   const pin2 = document.getElementById('clientPinNewInput2').value;
@@ -631,8 +711,7 @@ document.getElementById('clientPinSetupBtn').onclick = async () => {
   const btn = document.getElementById('clientPinSetupBtn');
   btn.disabled = true;
   try {
-    const p = normalizePhone(document.getElementById('clientPhoneInput').value);
-    currentClient = await clientSetupPin(p, pin1);
+    currentClient = await clientSetupPin(pendingRegPhone, pin1);
     enterClientMain();
   } catch (e) {
     msg('clientPinSetupMsg', e.message, 'error');
@@ -861,7 +940,7 @@ document.getElementById('cashierLogoutBtn').onclick = async () => {
   location.reload();
 };
 
-// Register client
+// Register client from cashier
 document.getElementById('cashierRegisterClientBtn').onclick = () => {
   document.getElementById('modal-register-client').classList.add('active');
   document.getElementById('cliPhoneInput').value = '';
@@ -896,7 +975,7 @@ document.getElementById('cliRegSubmitBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
-// Products management
+// Products
 document.getElementById('prodAddBtn').onclick = async () => {
   const barcode = document.getElementById('prodBarcode').value.trim();
   const name = document.getElementById('prodName').value.trim();
@@ -1214,7 +1293,7 @@ document.getElementById('approveConfirmBtn').onclick = async () => {
       const { uid } = await createCashier(login, password, shopRef.id, pendingRequest.directorName);
       await updateDoc(shopRef, { cashierUid: uid });
     } catch (cfErr) {
-      msg('approveMsg', `Магазин создан, но кассира создать не удалось: ${cfErr.message}. Логин: ${login}, пароль: ${password}. Создайте пользователя вручную в Firebase Console.`, 'error');
+      msg('approveMsg', `Магазин создан, но кассира создать не удалось: ${cfErr.message}. Логин: ${login}, пароль: ${password}. Создайте пользователя вручную.`, 'error');
       await updateDoc(doc(db, 'shop_requests', pendingRequest.id), { status: 'approved', shopId: shopRef.id });
       btn.disabled = false;
       return;
