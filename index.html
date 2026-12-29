@@ -69,7 +69,9 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
 .total-badge{font-size:1.1rem;padding:6px 16px}
 
 .qr-box{background:#fff;padding:16px;border-radius:16px;display:inline-block;text-align:center;box-shadow:0 0 24px rgba(255,217,102,.3)}
-.qr-text{font-family:monospace;font-size:.75rem;color:#333;word-break:break-all;margin-top:8px}
+.qr-box canvas,.qr-box svg,.qr-box img{display:block;margin:0 auto}
+.qr-box table{border-collapse:collapse;margin:0 auto;background:#fff;width:auto;border-radius:0}
+.qr-text{font-family:monospace;font-size:.75rem;color:#333;word-break:break-all;margin-top:8px;max-width:320px}
 
 .list-card{background:#1e3a2e;border:1px solid #d4af37;border-radius:16px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 .list-card strong{color:#ffefb9}
@@ -84,8 +86,9 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
 
 .receipt-modal{background:#fff;color:#000;font-family:'Courier New',monospace;font-size:12px;max-width:420px}
 
-.qr-fullscreen{text-align:center}
-.qr-fullscreen canvas{width:min(320px,80vw);height:auto;display:block;margin:0 auto}
+.scanner-box{display:none;margin-bottom:14px;background:#1e3a2e;border:2px solid #d4af37;border-radius:16px;padding:14px;text-align:center}
+.scanner-box.active{display:block}
+#qrReader{width:100%;max-width:400px;margin:0 auto;border-radius:12px;overflow:hidden;background:#000}
 
 @media(max-width:600px){
   body{padding:10px}
@@ -198,26 +201,19 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
       </div>
       <button id="clientLogoutBtn" class="btn-warning">Выйти</button>
     </div>
-
-    <div id="clientAdminArea" style="display:none;margin-bottom:14px">
-      <button id="clientGoAdminBtn" class="btn-ghost btn-block">🛡️ Открыть панель администратора</button>
-    </div>
-
     <div class="tabs">
       <button class="tab-btn active" data-tab="client-card">🎫 Моя карта</button>
       <button class="tab-btn" data-tab="client-stores">🏪 Магазины</button>
       <button class="tab-btn" data-tab="client-history">📜 История</button>
     </div>
-
     <div id="tab-client-card" class="tab-panel active">
       <h3>Ваша скидочная карта</h3>
       <p class="hint">Покажите QR на кассе — цены со скидкой применятся автоматически. Карта действует во всех магазинах сети «Колосок».</p>
-      <div class="qr-box">
-        <canvas id="clientQrCanvas"></canvas>
+      <div class="qr-box" id="clientQrBox">
+        <div id="clientQrTarget"></div>
         <div class="qr-text" id="clientQrText"></div>
       </div>
     </div>
-
     <div id="tab-client-stores" class="tab-panel">
       <h3>Магазины сети</h3>
       <div id="clientStoresList"><div class="message">Загрузка...</div></div>
@@ -229,7 +225,6 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
         <div id="clientProductsList"></div>
       </div>
     </div>
-
     <div id="tab-client-history" class="tab-panel">
       <h3>История чеков</h3>
       <div id="clientReceiptsList"><div class="message">Загрузка...</div></div>
@@ -272,6 +267,12 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
         <div class="badge total-badge">💰 <span id="cashierTotal">0.00</span> ₽</div>
       </div>
       <div id="cashierClientBanner" class="message ok" style="display:none"></div>
+
+      <div class="scanner-box" id="scannerBox">
+        <div id="qrReader"></div>
+        <button id="closeScannerBtn" class="btn-warning" style="margin-top:10px">Закрыть сканер</button>
+      </div>
+
       <div class="form-row">
         <div class="form-group" style="flex:3">
           <label>🔍 Штрихкод товара или QR клиента</label>
@@ -283,6 +284,7 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
         </div>
       </div>
       <div class="btn-row">
+        <button id="cashierScanCamBtn" class="btn-info">📷 Сканировать QR</button>
         <button id="cashierAddBtn" class="btn-success">➕ Добавить</button>
         <button id="cashierClearBtn" class="btn-warning">🗑 Очистить</button>
         <button id="cashierRegisterClientBtn" class="btn-info">👤 Клиент</button>
@@ -315,18 +317,17 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
   </div>
 </div>
 
-<!-- ===== ADMIN LOGIN (phone + password) ===== -->
+<!-- ===== ADMIN LOGIN (phone + PIN, no hint) ===== -->
 <div id="screen-admin-login" class="screen">
   <div class="auth-box">
     <h2>🛡️ Вход для администратора</h2>
-    <p class="hint">Доступ только для администратора сети. Телефон владельца: +7 (993) 605-09-79</p>
     <div class="form-group">
-      <label>Телефон администратора</label>
+      <label>Телефон</label>
       <input id="adminLoginInput" type="tel" placeholder="+7 (___) ___-__-__" maxlength="18" autocomplete="off">
     </div>
     <div class="form-group">
-      <label>Пароль</label>
-      <input id="adminPasswordInput" type="password" autocomplete="current-password">
+      <label>PIN (4 цифры)</label>
+      <input id="adminPinInput" type="password" inputmode="numeric" maxlength="4">
     </div>
     <button id="adminLoginBtn" class="btn-block">Войти</button>
     <div id="adminLoginMsg" class="message" style="display:none"></div>
@@ -440,10 +441,13 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<!-- QR generator (надёжная) + сканер камерой -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword }
+import { getAuth, signInWithEmailAndPassword, signInAnonymously, signOut, onAuthStateChanged, createUserWithEmailAndPassword }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, getDocs, addDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -458,8 +462,7 @@ const firebaseConfig = {
   appId: "1:12104075654:web:35bf568fe5e0402de74407"
 };
 const LOGIN_DOMAIN = "kassa.local";
-const ADMIN_PHONE = "79936050979";       // телефон администратора
-const ADMIN_LOGIN = "admin";              // скрытый логин Firebase Auth для админа
+const ADMIN_PHONE = "79936050979";   // телефон админа (в интерфейсе нигде не показываем)
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -475,6 +478,7 @@ let cart = [];
 let scannedClient = null;
 let pendingRequest = null;
 let pendingRegPhone = null;
+let html5QrCodeInstance = null;
 
 // ===== SCREEN =====
 function showScreen(name) {
@@ -531,6 +535,36 @@ function msg(id, text, type = '') {
   el.textContent = text;
   el.className = 'message ' + type;
   el.style.display = text ? 'block' : 'none';
+}
+
+// ===== QR RENDER через qrcode-generator =====
+function renderQR(text, container) {
+  if (!text) { container.innerHTML = '<div style="color:#666;padding:20px">QR пока не создан</div>'; return; }
+  try {
+    // typeNumber=0 → автоматически, errorCorrection='M'
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    // Создаём SVG — масштабируется без потерь
+    const count = qr.getModuleCount();
+    const cell = 6;
+    const size = count * cell;
+    let path = '';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          path += `M${c*cell},${r*cell}h${cell}v${cell}h-${cell}z`;
+        }
+      }
+    }
+    container.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block;margin:0 auto">
+      <rect width="100%" height="100%" fill="#ffffff"/>
+      <path d="${path}" fill="#000000"/>
+    </svg>`;
+  } catch (e) {
+    console.error('QR render error:', e);
+    container.innerHTML = `<div style="color:#c00;padding:10px">Ошибка QR: ${escapeHtml(e.message)}</div>`;
+  }
 }
 
 // ===== STAFF AUTH =====
@@ -739,25 +773,11 @@ function enterClientMain() {
   showScreen('client-main');
   document.getElementById('clientGreeting').textContent = `Здравствуйте, ${currentClient.name || 'клиент'}!`;
   document.getElementById('clientPhoneLabel').textContent = formatPhone(currentClient.phone);
-
-  // Показываем кнопку админ-панели для админского телефона
-  const adminArea = document.getElementById('clientAdminArea');
-  if (normalizePhone(currentClient.phone) === ADMIN_PHONE) {
-    adminArea.style.display = 'block';
-    document.getElementById('clientGoAdminBtn').onclick = () => {
-      localStorage.removeItem('clientPhone');
-      currentClient = null;
-      showScreen('admin-login');
-    };
-  } else {
-    adminArea.style.display = 'none';
-  }
-
   renderClientQR();
   loadClientStores();
   loadClientReceipts();
 
-  // Автопереход на вкладку "Моя карта"
+  // Всегда переключаемся на вкладку "Моя карта"
   document.querySelectorAll('#screen-client-main .tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('#screen-client-main .tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelector('#screen-client-main .tab-btn[data-tab="client-card"]').classList.add('active');
@@ -765,13 +785,25 @@ function enterClientMain() {
 }
 
 async function renderClientQR() {
-  const c = await findClient(currentClient.phone);
-  if (!c || !c.qrCode) return;
-  document.getElementById('clientQrText').textContent = c.qrCode;
-  const canvas = document.getElementById('clientQrCanvas');
   try {
-    await QRCode.toCanvas(canvas, c.qrCode, { width: 280, margin: 2 });
-  } catch (e) { console.error('QR error:', e); }
+    const c = await findClient(currentClient.phone);
+    if (!c) return;
+    if (!c.qrCode) {
+      // На случай, если qrCode не создан при регистрации
+      const newQR = generateQRCode();
+      await updateDoc(doc(db, 'clients', currentClient.phone), {
+        qrCode: newQR,
+        qrCreatedAt: serverTimestamp()
+      });
+      c.qrCode = newQR;
+    }
+    document.getElementById('clientQrText').textContent = c.qrCode;
+    renderQR(c.qrCode, document.getElementById('clientQrTarget'));
+  } catch (e) {
+    console.error('renderClientQR error:', e);
+    document.getElementById('clientQrTarget').innerHTML =
+      `<div style="color:#c00;padding:10px">Ошибка: ${escapeHtml(e.message)}</div>`;
+  }
 }
 
 async function loadClientStores() {
@@ -970,6 +1002,7 @@ function enterCashierMain() {
 }
 
 document.getElementById('cashierLogoutBtn').onclick = async () => {
+  await stopScanner();
   await signOut(auth);
   currentCashier = null;
   currentShop = null;
@@ -1055,7 +1088,42 @@ function renderProductsList() {
   });
 }
 
-// POS scan
+// ===== SCANNER (html5-qrcode) =====
+async function startScanner() {
+  if (html5QrCodeInstance) return;
+  document.getElementById('scannerBox').classList.add('active');
+  try {
+    html5QrCodeInstance = new Html5Qrcode("qrReader");
+    await html5QrCodeInstance.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      (decodedText) => {
+        // Успешное сканирование
+        stopScanner().then(() => {
+          const qty = parseInt(qtyInput.value) || 1;
+          processScan(decodedText, qty);
+        });
+      },
+      () => {} // ошибки — игнорируем
+    );
+  } catch (err) {
+    console.error('Scanner error:', err);
+    alert('Не удалось запустить камеру: ' + (err.message || err));
+    await stopScanner();
+  }
+}
+async function stopScanner() {
+  if (html5QrCodeInstance) {
+    try { await html5QrCodeInstance.stop(); } catch(e){}
+    try { html5QrCodeInstance.clear(); } catch(e){}
+    html5QrCodeInstance = null;
+  }
+  document.getElementById('scannerBox').classList.remove('active');
+}
+document.getElementById('cashierScanCamBtn').onclick = startScanner;
+document.getElementById('closeScannerBtn').onclick = stopScanner;
+
+// ===== POS =====
 const scanInput = document.getElementById('cashierScanInput');
 const qtyInput = document.getElementById('cashierQtyInput');
 
@@ -1227,34 +1295,68 @@ document.getElementById('receiptCloseBtn').onclick = () => {
   document.getElementById('modal-receipt').classList.remove('active');
 };
 
-// ===== ADMIN FLOW =====
-// Вход по телефону администратора + паролю.
-// Под капотом используется скрытый Firebase Auth логин "admin@kassa.local".
+// ===== ADMIN FLOW (phone + PIN, no password) =====
 document.getElementById('adminLoginBtn').onclick = async () => {
-  const raw = document.getElementById('adminLoginInput').value.trim();
-  const pass = document.getElementById('adminPasswordInput').value;
-  const phone = normalizePhone(raw);
+  const phoneRaw = document.getElementById('adminLoginInput').value.trim();
+  const pin = document.getElementById('adminPinInput').value.trim();
+  const phone = normalizePhone(phoneRaw);
 
-  if (!phone) { msg('adminLoginMsg', 'Введите телефон', 'error'); return; }
-  if (phone !== ADMIN_PHONE) {
-    msg('adminLoginMsg', 'Этот номер не является администраторским', 'error');
-    return;
-  }
-  if (!pass) { msg('adminLoginMsg', 'Введите пароль', 'error'); return; }
+  if (!phone || phone.length !== 11) { msg('adminLoginMsg', 'Введите корректный телефон', 'error'); return; }
+  if (phone !== ADMIN_PHONE) { msg('adminLoginMsg', 'Доступ запрещён', 'error'); return; }
+  if (!/^\d{4}$/.test(pin)) { msg('adminLoginMsg', 'PIN — 4 цифры', 'error'); return; }
 
   const btn = document.getElementById('adminLoginBtn');
   btn.disabled = true;
   try {
-    const u = await loginStaff(ADMIN_LOGIN, pass);
-    if (u.role !== 'admin') {
-      msg('adminLoginMsg', 'Это не администратор', 'error');
-      await signOut(auth);
-      return;
+    // 1) Проверяем / создаём запись админа в clients
+    const client = await findClient(phone);
+    const h = await hashPin(phone, pin);
+
+    if (!client) {
+      // Первый вход — создаём запись
+      const newQR = generateQRCode();
+      await setDoc(doc(db, 'clients', phone), {
+        phone, name: 'Администратор',
+        pinHash: h, qrCode: newQR, qrCreatedAt: serverTimestamp(),
+        isAdmin: true, createdAt: serverTimestamp()
+      });
+    } else if (!client.pinHash) {
+      // PIN не установлен — устанавливаем
+      const patch = { pinHash: h, isAdmin: true, updatedAt: serverTimestamp() };
+      if (!client.qrCode) {
+        patch.qrCode = generateQRCode();
+        patch.qrCreatedAt = serverTimestamp();
+      }
+      await updateDoc(doc(db, 'clients', phone), patch);
+    } else {
+      // Проверяем PIN
+      if (h !== client.pinHash) {
+        msg('adminLoginMsg', 'Неверный PIN', 'error');
+        return;
+      }
+      if (!client.isAdmin) {
+        await updateDoc(doc(db, 'clients', phone), { isAdmin: true, updatedAt: serverTimestamp() });
+      }
     }
-    currentAdmin = u;
+
+    // 2) Анонимный Firebase Auth — чтобы правила Firestore работали (isAdmin проверяет users/{uid}.role)
+    const cred = await signInAnonymously(auth);
+    const uid = cred.user.uid;
+
+    // 3) Создаём users/{uid} с ролью admin
+    await setDoc(doc(db, 'users', uid), {
+      role: 'admin',
+      login: 'admin',
+      name: 'Администратор',
+      phone: phone,
+      createdAt: serverTimestamp()
+    });
+
+    currentAdmin = { uid, role: 'admin', login: 'admin', name: 'Администратор', phone };
     enterAdminMain();
   } catch (e) {
-    msg('adminLoginMsg', e.message, 'error');
+    console.error(e);
+    msg('adminLoginMsg', 'Ошибка: ' + (e.message || e), 'error');
   } finally { btn.disabled = false; }
 };
 
@@ -1398,7 +1500,7 @@ async function loadAdminShops() {
   }
 }
 
-// ===== MODAL CLOSE ON BACKGROUND =====
+// ===== MODAL CLOSE =====
 document.querySelectorAll('.modal').forEach(m => {
   m.addEventListener('click', e => { if (e.target === m) m.classList.remove('active'); });
 });
@@ -1434,7 +1536,6 @@ onAuthStateChanged(auth, async (user) => {
   } catch (e) { console.error(e); }
 })();
 
-// Esc close modals
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal.active').forEach(m => m.classList.remove('active'));
