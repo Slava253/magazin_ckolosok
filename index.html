@@ -68,7 +68,7 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
 .badge{padding:4px 10px;border-radius:20px;font-size:.75rem;font-weight:bold;background:#d6a13e;color:#1f2a0e}
 .total-badge{font-size:1.1rem;padding:6px 16px}
 
-.qr-box{background:#fff;padding:16px;border-radius:16px;display:inline-block;text-align:center}
+.qr-box{background:#fff;padding:16px;border-radius:16px;display:inline-block;text-align:center;box-shadow:0 0 24px rgba(255,217,102,.3)}
 .qr-text{font-family:monospace;font-size:.75rem;color:#333;word-break:break-all;margin-top:8px}
 
 .list-card{background:#1e3a2e;border:1px solid #d4af37;border-radius:16px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
@@ -83,6 +83,9 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
 .back-link{text-align:center;margin-top:16px}
 
 .receipt-modal{background:#fff;color:#000;font-family:'Courier New',monospace;font-size:12px;max-width:420px}
+
+.qr-fullscreen{text-align:center}
+.qr-fullscreen canvas{width:min(320px,80vw);height:auto;display:block;margin:0 auto}
 
 @media(max-width:600px){
   body{padding:10px}
@@ -195,12 +198,27 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
       </div>
       <button id="clientLogoutBtn" class="btn-warning">Выйти</button>
     </div>
+
+    <div id="clientAdminArea" style="display:none;margin-bottom:14px">
+      <button id="clientGoAdminBtn" class="btn-ghost btn-block">🛡️ Открыть панель администратора</button>
+    </div>
+
     <div class="tabs">
-      <button class="tab-btn active" data-tab="client-stores">🏪 Магазины</button>
-      <button class="tab-btn" data-tab="client-card">🎫 Моя карта</button>
+      <button class="tab-btn active" data-tab="client-card">🎫 Моя карта</button>
+      <button class="tab-btn" data-tab="client-stores">🏪 Магазины</button>
       <button class="tab-btn" data-tab="client-history">📜 История</button>
     </div>
-    <div id="tab-client-stores" class="tab-panel active">
+
+    <div id="tab-client-card" class="tab-panel active">
+      <h3>Ваша скидочная карта</h3>
+      <p class="hint">Покажите QR на кассе — цены со скидкой применятся автоматически. Карта действует во всех магазинах сети «Колосок».</p>
+      <div class="qr-box">
+        <canvas id="clientQrCanvas"></canvas>
+        <div class="qr-text" id="clientQrText"></div>
+      </div>
+    </div>
+
+    <div id="tab-client-stores" class="tab-panel">
       <h3>Магазины сети</h3>
       <div id="clientStoresList"><div class="message">Загрузка...</div></div>
       <div id="clientStoreDetail" style="display:none;margin-top:20px">
@@ -211,14 +229,7 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
         <div id="clientProductsList"></div>
       </div>
     </div>
-    <div id="tab-client-card" class="tab-panel">
-      <h3>Ваша скидочная карта</h3>
-      <p class="hint">Покажите QR на кассе — цены со скидкой применятся автоматически.</p>
-      <div class="qr-box">
-        <canvas id="clientQrCanvas"></canvas>
-        <div class="qr-text" id="clientQrText"></div>
-      </div>
-    </div>
+
     <div id="tab-client-history" class="tab-panel">
       <h3>История чеков</h3>
       <div id="clientReceiptsList"><div class="message">Загрузка...</div></div>
@@ -304,12 +315,19 @@ td{padding:8px 6px;border-bottom:1px solid #ddd2b0}
   </div>
 </div>
 
-<!-- ===== ADMIN LOGIN (no email!) ===== -->
+<!-- ===== ADMIN LOGIN (phone + password) ===== -->
 <div id="screen-admin-login" class="screen">
   <div class="auth-box">
     <h2>🛡️ Вход для администратора</h2>
-    <div class="form-group"><label>Логин</label><input id="adminLoginInput" type="text" maxlength="32" placeholder="admin"></div>
-    <div class="form-group"><label>Пароль</label><input id="adminPasswordInput" type="password"></div>
+    <p class="hint">Доступ только для администратора сети. Телефон владельца: +7 (993) 605-09-79</p>
+    <div class="form-group">
+      <label>Телефон администратора</label>
+      <input id="adminLoginInput" type="tel" placeholder="+7 (___) ___-__-__" maxlength="18" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>Пароль</label>
+      <input id="adminPasswordInput" type="password" autocomplete="current-password">
+    </div>
     <button id="adminLoginBtn" class="btn-block">Войти</button>
     <div id="adminLoginMsg" class="message" style="display:none"></div>
     <div class="back-link"><button class="link-btn" data-back>← На главную</button></div>
@@ -440,6 +458,8 @@ const firebaseConfig = {
   appId: "1:12104075654:web:35bf568fe5e0402de74407"
 };
 const LOGIN_DOMAIN = "kassa.local";
+const ADMIN_PHONE = "79936050979";       // телефон администратора
+const ADMIN_LOGIN = "admin";              // скрытый логин Firebase Auth для админа
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -478,6 +498,7 @@ function formatPhone(p) {
   return p;
 }
 function applyPhoneMask(input) {
+  if (!input) return;
   input.addEventListener('input', e => {
     let d = e.target.value.replace(/\D/g, '').slice(0, 11);
     if (d.startsWith('8')) d = '7' + d.slice(1);
@@ -615,11 +636,12 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   });
 });
 
-// ===== PHONE MASK =====
+// ===== PHONE MASKS =====
 applyPhoneMask(document.getElementById('clientPhoneInput'));
 applyPhoneMask(document.getElementById('clientRegPhoneInput'));
 applyPhoneMask(document.getElementById('reqDirectorPhone'));
 applyPhoneMask(document.getElementById('cliPhoneInput'));
+applyPhoneMask(document.getElementById('adminLoginInput'));
 
 // ===== CLIENT FLOW =====
 function clientShowStep(step) {
@@ -629,7 +651,6 @@ function clientShowStep(step) {
   document.getElementById('client-step-pin-setup').style.display = step === 'pin-setup' ? 'block' : 'none';
 }
 
-// Шаг «телефон → продолжить»
 document.getElementById('clientPhoneNextBtn').onclick = async () => {
   const raw = document.getElementById('clientPhoneInput').value;
   const p = normalizePhone(raw);
@@ -652,7 +673,6 @@ document.getElementById('clientPhoneNextBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
-// Переход к регистрации
 document.getElementById('clientShowRegisterBtn').onclick = () => {
   msg('clientRegMsg', '');
   const phone = document.getElementById('clientPhoneInput').value;
@@ -665,7 +685,6 @@ document.getElementById('clientBackToLoginBtn').onclick = () => {
   clientShowStep('phone');
 };
 
-// Регистрация
 document.getElementById('clientRegisterBtn').onclick = async () => {
   const phone = document.getElementById('clientRegPhoneInput').value;
   const name = document.getElementById('clientRegNameInput').value.trim();
@@ -688,7 +707,6 @@ document.getElementById('clientRegisterBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
-// Вход по PIN
 document.getElementById('clientPinEnterBtn').onclick = async () => {
   const pin = document.getElementById('clientPinEnterInput').value;
   if (!/^\d{4}$/.test(pin)) { msg('clientPinEnterMsg', 'PIN — 4 цифры', 'error'); return; }
@@ -702,7 +720,6 @@ document.getElementById('clientPinEnterBtn').onclick = async () => {
   } finally { btn.disabled = false; }
 };
 
-// Создание PIN
 document.getElementById('clientPinSetupBtn').onclick = async () => {
   const pin1 = document.getElementById('clientPinNewInput').value;
   const pin2 = document.getElementById('clientPinNewInput2').value;
@@ -722,9 +739,29 @@ function enterClientMain() {
   showScreen('client-main');
   document.getElementById('clientGreeting').textContent = `Здравствуйте, ${currentClient.name || 'клиент'}!`;
   document.getElementById('clientPhoneLabel').textContent = formatPhone(currentClient.phone);
+
+  // Показываем кнопку админ-панели для админского телефона
+  const adminArea = document.getElementById('clientAdminArea');
+  if (normalizePhone(currentClient.phone) === ADMIN_PHONE) {
+    adminArea.style.display = 'block';
+    document.getElementById('clientGoAdminBtn').onclick = () => {
+      localStorage.removeItem('clientPhone');
+      currentClient = null;
+      showScreen('admin-login');
+    };
+  } else {
+    adminArea.style.display = 'none';
+  }
+
   renderClientQR();
   loadClientStores();
   loadClientReceipts();
+
+  // Автопереход на вкладку "Моя карта"
+  document.querySelectorAll('#screen-client-main .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#screen-client-main .tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('#screen-client-main .tab-btn[data-tab="client-card"]').classList.add('active');
+  document.getElementById('tab-client-card').classList.add('active');
 }
 
 async function renderClientQR() {
@@ -733,7 +770,7 @@ async function renderClientQR() {
   document.getElementById('clientQrText').textContent = c.qrCode;
   const canvas = document.getElementById('clientQrCanvas');
   try {
-    await QRCode.toCanvas(canvas, c.qrCode, { width: 240, margin: 2 });
+    await QRCode.toCanvas(canvas, c.qrCode, { width: 280, margin: 2 });
   } catch (e) { console.error('QR error:', e); }
 }
 
@@ -1191,15 +1228,29 @@ document.getElementById('receiptCloseBtn').onclick = () => {
 };
 
 // ===== ADMIN FLOW =====
+// Вход по телефону администратора + паролю.
+// Под капотом используется скрытый Firebase Auth логин "admin@kassa.local".
 document.getElementById('adminLoginBtn').onclick = async () => {
-  const login = document.getElementById('adminLoginInput').value.trim();
+  const raw = document.getElementById('adminLoginInput').value.trim();
   const pass = document.getElementById('adminPasswordInput').value;
-  if (!login || !pass) { msg('adminLoginMsg', 'Заполните поля', 'error'); return; }
+  const phone = normalizePhone(raw);
+
+  if (!phone) { msg('adminLoginMsg', 'Введите телефон', 'error'); return; }
+  if (phone !== ADMIN_PHONE) {
+    msg('adminLoginMsg', 'Этот номер не является администраторским', 'error');
+    return;
+  }
+  if (!pass) { msg('adminLoginMsg', 'Введите пароль', 'error'); return; }
+
   const btn = document.getElementById('adminLoginBtn');
   btn.disabled = true;
   try {
-    const u = await loginStaff(login, pass);
-    if (u.role !== 'admin') { msg('adminLoginMsg', 'Это не администратор', 'error'); await signOut(auth); return; }
+    const u = await loginStaff(ADMIN_LOGIN, pass);
+    if (u.role !== 'admin') {
+      msg('adminLoginMsg', 'Это не администратор', 'error');
+      await signOut(auth);
+      return;
+    }
     currentAdmin = u;
     enterAdminMain();
   } catch (e) {
