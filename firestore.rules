@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuth() { return request.auth != null; }
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() { return isAuth() && userData().role == 'admin'; }
+    function isCashier() { return isAuth() && userData().role == 'cashier'; }
+    function isStaff() { return isAdmin() || isCashier(); }
+
+    match /users/{uid} {
+      allow read: if isAuth() && request.auth.uid == uid;
+      allow write: if false; // создаётся Cloud Function / вручную
+    }
+
+    match /shop_requests/{id} {
+      allow create: if true;                     // любую заявку может подать любой
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /shops/{shopId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isCashier() && userData().shopId == shopId);
+
+      match /products/{productId} {
+        allow read: if true;
+        allow write: if isAdmin() || (isCashier() && userData().shopId == shopId);
+      }
+    }
+
+    match /clients/{phone} {
+      allow read: if true;
+      allow create: if isStaff();
+      // клиент сам может обновить только pinHash и qrCode
+      allow update: if isStaff() ||
+        (request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['pinHash', 'qrCode', 'qrCreatedAt']));
+    }
+
+    match /receipts/{id} {
+      allow read: if true;
+      allow create: if isStaff();
+      allow update, delete: if isAdmin();
+    }
+  }
+}
