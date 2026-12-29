@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Касса | Колосок</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Экран входа -->
+<div id="screenLogin" class="auth-box">
+  <h2>🛒 Вход для кассы</h2>
+  <div class="form-group">
+    <label>Логин</label>
+    <input id="loginInput" type="text" autocomplete="username" maxlength="32" placeholder="mag_1234">
+  </div>
+  <div class="form-group">
+    <label>Пароль</label>
+    <input id="passwordInput" type="password" autocomplete="current-password">
+  </div>
+  <button id="loginBtn" style="width:100%">Войти</button>
+  <div id="loginMsg" class="message" style="display:none"></div>
+
+  <div style="text-align:center;margin-top:18px;font-size:.85rem">
+    <button id="registerStoreBtn" class="btn-ghost" style="width:100%">🏪 Зарегистрировать магазин</button>
+  </div>
+  <div style="text-align:center;margin-top:14px;font-size:.85rem">
+    <a href="index.html">← На главную</a>
+  </div>
+</div>
+
+<!-- Экран кассы -->
+<div id="screenPos" class="container" style="display:none">
+  <div class="header-row">
+    <div>
+      <h2 id="shopTitle" style="margin-bottom:4px"></h2>
+      <small style="color:#b9d2a5" id="cashierName"></small>
+    </div>
+    <button id="logoutBtn" class="btn-warning">Выйти</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="pos">🛒 Касса</button>
+    <button class="tab-btn" data-tab="products">📦 Товары</button>
+    <button class="tab-btn" data-tab="clients">👥 Клиенты</button>
+  </div>
+
+  <!-- Касса -->
+  <div id="tab-pos" class="tab-panel active">
+    <div class="header-row">
+      <h3>Корзина</h3>
+      <div class="badge" style="font-size:1.1rem">💰 <span id="totalAmount">0.00</span> ₽</div>
+    </div>
+
+    <div id="clientBanner" class="message" style="display:none"></div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>🔍 Штрихкод товара или QR клиента (QRKARTA…)</label>
+        <input id="scanInput" placeholder="Отсканируйте товар или QR" autofocus>
+      </div>
+      <div class="form-group">
+        <label>Количество</label>
+        <input id="qtyInput" type="number" value="1" min="1">
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <button id="addBtn" class="btn-success">➕ Добавить</button>
+      <button id="clearCartBtn" class="btn-warning">🗑 Очистить</button>
+      <button id="registerClientBtn" class="btn-info">👤 Зарегистрировать клиента</button>
+    </div>
+
+    <table id="cartTable">
+      <thead><tr><th>Товар</th><th>Цена</th><th>Кол</th><th>Сумма</th><th></th></tr></thead>
+      <tbody id="cartBody"><tr><td colspan="5" style="text-align:center">Корзина пуста</td></tr></tbody>
+    </table>
+
+    <div style="margin-top:14px">
+      <button id="payBtn" class="btn-success" style="width:100%;padding:14px">💵 ОПЛАТИТЬ</button>
+    </div>
+  </div>
+
+  <!-- Товары -->
+  <div id="tab-products" class="tab-panel">
+    <h3>Добавить товар</h3>
+    <div class="form-row" style="flex-direction:row;flex-wrap:wrap;gap:12px">
+      <div class="form-group" style="flex:1;min-width:140px"><label>Штрихкод</label><input id="pBarcode"></div>
+      <div class="form-group" style="flex:1;min-width:140px"><label>Название</label><input id="pName"></div>
+      <div class="form-group" style="flex:1;min-width:140px"><label>Цена</label><input id="pPrice" type="number" step="0.01"></div>
+      <div class="form-group" style="flex:1;min-width:140px"><label>Цена со скидкой</label><input id="pDiscount" type="number" step="0.01"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="max-width:200px">
+        <label>18+</label>
+        <select id="pAge"><option value="false">Нет</option><option value="true">Да</option></select>
+      </div>
+    </div>
+    <button id="addProductBtn" class="btn-success">➕ Добавить товар</button>
+    <div id="productMsg" class="message" style="display:none"></div>
+
+    <h3 style="margin-top:20px">Список товаров</h3>
+    <table>
+      <thead><tr><th>Штрихкод</th><th>Название</th><th>Цена</th><th>Скидка</th><th></th></tr></thead>
+      <tbody id="productsBody"><tr><td colspan="5">Загрузка...</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- Клиенты -->
+  <div id="tab-clients" class="tab-panel">
+    <h3>Зарегистрированные клиенты</h3>
+    <p style="color:#b9d2a5;font-size:.85rem;margin-bottom:10px">
+      Клиенты регистрируются на кассе по номеру телефона и ФИО. После регистрации клиент сам создаёт PIN и получает QR.
+    </p>
+    <button id="openRegisterClient" class="btn-info">👤 Зарегистрировать клиента</button>
+    <div id="clientsMsg" class="message" style="display:none"></div>
+  </div>
+</div>
+
+<!-- Модалка заявки на магазин -->
+<div id="modalStoreRequest" class="modal">
+  <div class="modal-box">
+    <h3>🏪 Заявка на подключение магазина</h3>
+    <div class="form-group"><label>ФИО директора</label><input id="reqDirectorName"></div>
+    <div class="form-group"><label>Телефон директора</label><input id="reqDirectorPhone" type="tel" placeholder="+7 (___) ___-__-__"></div>
+    <div class="form-group"><label>Адрес магазина</label><input id="reqAddress"></div>
+    <div id="reqMsg" class="message" style="display:none"></div>
+    <div class="modal-actions">
+      <button id="reqSubmitBtn" class="btn-success">Отправить заявку</button>
+      <button id="reqCancelBtn" class="btn-warning">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка регистрации клиента -->
+<div id="modalRegisterClient" class="modal">
+  <div class="modal-box">
+    <h3>👤 Регистрация клиента</h3>
+    <div class="form-group"><label>Телефон</label><input id="cliPhone" type="tel" placeholder="+7 (___) ___-__-__"></div>
+    <div class="form-group"><label>ФИО</label><input id="cliName" placeholder="Иван Иванов"></div>
+    <div id="cliMsg" class="message" style="display:none"></div>
+    <div class="modal-actions">
+      <button id="cliSubmitBtn" class="btn-success">Зарегистрировать</button>
+      <button id="cliCancelBtn" class="btn-warning">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка оплаты -->
+<div id="modalPay" class="modal">
+  <div class="modal-box">
+    <h3>💳 Оплата</h3>
+    <div class="form-group"><label>Способ оплаты</label>
+      <select id="payMethod"><option value="cash">Наличные</option><option value="card">Карта</option></select>
+    </div>
+    <div id="cashField" class="form-group">
+      <label>Получено от покупателя</label>
+      <input id="cashGiven" type="number" step="0.01">
+    </div>
+    <div id="changeBox" class="message" style="display:none"></div>
+    <div class="modal-actions">
+      <button id="payConfirmBtn" class="btn-success">✅ Подтвердить</button>
+      <button id="payCancelBtn" class="btn-warning">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка чека -->
+<div id="modalReceipt" class="modal">
+  <div class="modal-box" style="background:#fff;color:#000;font-family:'Courier New',monospace;font-size:12px">
+    <div id="receiptBody"></div>
+    <div class="modal-actions" style="margin-top:14px">
+      <button id="printReceiptBtn" class="btn-success">🖨 Печать</button>
+      <button id="closeReceiptBtn" class="btn-warning">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { db, functions } from "./js/firebase-config.js";
+import { collection, doc, getDocs, getDoc, addDoc, setDoc, deleteDoc, updateDoc, serverTimestamp, query, where }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
+import { loginStaff, logoutStaff, watchAuth } from "./js/auth-staff.js";
+import { normalizePhone, formatPhoneDisplay, escapeHtml } from "./js/utils.js";
+
+let me = null;        // текущий кассир (users doc)
+let shop = null;      // магазин (shops doc)
+let products = [];    // товары магазина
+let cart = [];
+let discount = 0;
+let currentClient = null; // клиент по QR (с discount price)
+
+// ---------- Форматирование телефона ----------
+function bindPhoneMask(input) {
+  input.addEventListener("input", e => {
+    let d = e.target.value.replace(/\D/g, "").slice(0, 11);
+    if (d.startsWith("8")) d = "7" + d.slice(1);
+    if (d.length && !d.startsWith("7")) d = "7" + d;
+    let out = "+7";
+    if (d.length > 1) out += ` (${d.slice(1,4)}`;
+    if (d.length >= 5) out += `) ${d.slice(4,7)}`;
+    if (d.length >= 8) out += `-${d.slice(7,9)}`;
+    if (d.length >= 10) out += `-${d.slice(9,11)}`;
+    e.target.value = out;
+  });
+}
+bindPhoneMask(document.getElementById("reqDirectorPhone"));
+bindPhoneMask(document.getElementById("cliPhone"));
+
+function msg(id, text, type="") {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = "message " + type;
+  el.style.display = text ? "block" : "none";
+}
+
+// ---------- Восстановление сессии ----------
+watchAuth(async (u) => {
+  if (!u) return;
+  if (u.role === "admin") {
+    // админ зашёл на кассу — предложим перейти в админку
+    if (confirm("Это учётная запись администратора. Перейти в админ-панель?")) {
+      location.href = "admin.html";
+    }
+    return;
+  }
+  me = u;
+  await loadShop();
+  showPos();
+});
+
+async function loadShop() {
+  if (!me.shopId) throw new Error("У вашего аккаунта не привязан магазин");
+  const snap = await getDoc(doc(db, "shops", me.shopId));
+  if (!snap.exists()) throw new Error("Магазин не найден");
+  shop = { id: snap.id, ...snap.data() };
+  await loadProducts();
+}
+
+async function loadProducts() {
+  const snap = await getDocs(collection(db, `shops/${shop.id}/products`));
+  products = [];
+  snap.forEach(d => products.push({ id: d.id, ...d.data() }));
+  renderProductsTable();
+}
+
+// ---------- Вход ----------
+document.getElementById("loginBtn").onclick = async () => {
+  const login = document.getElementById("loginInput").value.trim();
+  const pass = document.getElementById("passwordInput").value;
+  if (!login || !pass) { msg("loginMsg", "Заполните логин и пароль", "error"); return; }
+  document.getElementById("loginBtn").disabled = true;
+  try {
+    const u = await loginStaff(login, pass);
+    if (u.role === "admin") {
+      if (confirm("Это админ. Перейти в админ-панель?")) location.href = "admin.html";
+      return;
+    }
+    me = u;
+    await loadShop();
+    showPos();
+  } catch (e) {
+    msg("loginMsg", e.message, "error");
+  } finally {
+    document.getElementById("loginBtn").disabled = false;
+  }
+};
+
+function showPos() {
+  document.getElementById("screenLogin").style.display = "none";
+  document.getElementById("screenPos").style.display = "block";
+  document.getElementById("shopTitle").textContent = shop.name || "Магазин";
+  document.getElementById("cashierName").textContent =
+    `${me.name || "кассир"} · ${shop.address || ""}`;
+}
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await logoutStaff();
+  location.reload();
+};
+
+// ---------- Заявка на магазин ----------
+document.getElementById("registerStoreBtn").onclick = () => {
+  document.getElementById("modalStoreRequest").classList.add("active");
+};
+document.getElementById("reqCancelBtn").onclick = () => {
+  document.getElementById("modalStoreRequest").classList.remove("active");
+};
+document.getElementById("reqSubmitBtn").onclick = async () => {
+  const directorName = document.getElementById("reqDirectorName").value.trim();
+  const directorPhone = normalizePhone(document.getElementById("reqDirectorPhone").value);
+  const address = document.getElementById("reqAddress").value.trim();
+  if (!directorName || !directorPhone || !address) {
+    msg("reqMsg", "Заполните все поля", "error"); return;
+  }
+  document.getElementById("reqSubmitBtn").disabled = true;
+  try {
+    await addDoc(collection(db, "shop_requests"), {
+      directorName, directorPhone, address,
+      status: "pending",
+      createdAt: serverTimestamp()
+    });
+    msg("reqMsg", "✅ Заявка отправлена! Ожидайте одобрения администратора.", "ok");
+    setTimeout(() => {
+      document.getElementById("modalStoreRequest").classList.remove("active");
+      document.getElementById("reqDirectorName").value = "";
+      document.getElementById("reqDirectorPhone").value = "";
+      document.getElementById("reqAddress").value = "";
+      msg("reqMsg", "");
+    }, 1800);
+  } catch (e) {
+    msg("reqMsg", "Ошибка: " + e.message, "error");
+  } finally {
+    document.getElementById("reqSubmitBtn").disabled = false;
+  }
+};
+
+// ---------- Регистрация клиента ----------
+function openRegisterClientModal() {
+  document.getElementById("modalRegisterClient").classList.add("active");
+}
+document.getElementById("registerClientBtn").onclick = openRegisterClientModal;
+document.getElementById("openRegisterClient").onclick = openRegisterClientModal;
+document.getElementById("cliCancelBtn").onclick = () => {
+  document.getElementById("modalRegisterClient").classList.remove("active");
+};
+document.getElementById("cliSubmitBtn").onclick = async () => {
+  const phone = normalizePhone(document.getElementById("cliPhone").value);
+  const name = document.getElementById("cliName").value.trim();
+  if (phone.length !== 11 || !phone.startsWith("7")) {
+    msg("cliMsg", "Введите корректный номер", "error"); return;
+  }
+  if (!name) { msg("cliMsg", "Введите ФИО", "error"); return; }
+  document.getElementById("cliSubmitBtn").disabled = true;
+  try {
+    const ref = doc(db, "clients", phone);
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      msg("cliMsg", "Клиент с таким номером уже есть в базе. Он может сам создать PIN на сайте.", "error");
+      return;
+    }
+    await setDoc(ref, {
+      phone, name,
+      pinHash: null, qrCode: null,
+      createdAt: serverTimestamp()
+    });
+    msg("cliMsg", "✅ Клиент зарегистрирован. Пусть зайдёт на сайт и создаст PIN.", "ok");
+    setTimeout(() => {
+      document.getElementById("modalRegisterClient").classList.remove("active");
+      document.getElementById("cliPhone").value = "";
+      document.getElementById("cliName").value = "";
+      msg("cliMsg", "");
+    }, 1800);
+  } catch (e) {
+    msg("cliMsg", "Ошибка: " + e.message, "error");
+  } finally {
+    document.getElementById("cliSubmitBtn").disabled = false;
+  }
+};
+
+// ---------- Товары ----------
+document.getElementById("addProductBtn").onclick = async () => {
+  const barcode = document.getElementById("pBarcode").value.trim();
+  const name = document.getElementById("pName").value.trim();
+  const price = parseFloat(document.getElementById("pPrice").value);
+  const discountPrice = parseFloat(document.getElementById("pDiscount").value);
+  const ageRestricted = document.getElementById("pAge").value === "true";
+  if (!barcode || !name || isNaN(price) || isNaN(discountPrice)) {
+    msg("productMsg", "Заполните все поля", "error"); return;
+  }
+  try {
+    // Проверка дубля штрихкода
+    if (products.find(p => p.barcode === barcode)) {
+      msg("productMsg", "Товар с таким штрихкодом уже есть", "error"); return;
+    }
+    const ref = doc(collection(db, `shops/${shop.id}/products`));
+    await setDoc(ref, { barcode, name, price, discountPrice, ageRestricted, createdAt: serverTimestamp() });
+    msg("productMsg", "✅ Товар добавлен", "ok");
+    document.getElementById("pBarcode").value = "";
+    document.getElementById("pName").value = "";
+    document.getElementById("pPrice").value = "";
+    document.getElementById("pDiscount").value = "";
+    await loadProducts();
+    setTimeout(() => msg("productMsg", ""), 1500);
+  } catch (e) {
+    msg("productMsg", "Ошибка: " + e.message, "error");
+  }
+};
+
+function renderProductsTable() {
+  const tb = document.getElementById("productsBody");
+  if (!products.length) { tb.innerHTML = '<tr><td colspan="5">Товаров пока нет</td></tr>'; return; }
+  tb.innerHTML = products.map(p => `
+    <tr>
+      <td style="font-family:monospace">${escapeHtml(p.barcode)}</td>
+      <td>${escapeHtml(p.name)}${p.ageRestricted ? ' <span style="color:#b13e3e">18+</span>' : ''}</td>
+      <td>${Number(p.price).toFixed(2)} ₽</td>
+      <td>${Number(p.discountPrice).toFixed(2)} ₽</td>
+      <td><button class="btn-danger" data-del="${p.id}" style="padding:4px 10px;font-size:.75rem">Удалить</button></td>
+    </tr>
+  `).join("");
+  tb.querySelectorAll("[data-del]").forEach(b => {
+    b.onclick = async () => {
+      if (!confirm("Удалить товар?")) return;
+      await deleteDoc(doc(db, `shops/${shop.id}/products/${b.dataset.del}`));
+      await loadProducts();
+    };
+  });
+}
+
+// ---------- Корзина и сканирование ----------
+const scanInput = document.getElementById("scanInput");
+const qtyInput = document.getElementById("qtyInput");
+
+async function processScan(value, qty) {
+  const val = value.trim();
+  if (!val) return;
+
+  // QR клиента
+  if (val.startsWith("QRKARTA")) {
+    await applyClientQR(val);
+    return;
+  }
+
+  // Товар по штрихкоду
+  const product = products.find(p => p.barcode === val);
+  if (!product) { alert("Товар с таким штрихкодом не найден"); return; }
+  const price = currentClient ? product.discountPrice : product.price;
+  const existing = cart.find(i => i.barcode === val);
+  if (existing) existing.quantity += qty;
+  else cart.push({ barcode: val, name: product.name, price, quantity: qty, ageRestricted: product.ageRestricted });
+  renderCart();
+}
+
+async function applyClientQR(qrCode) {
+  // Ищем клиента по qrCode
+  const snap = await getDocs(query(collection(db, "clients"), where("qrCode", "==", qrCode)));
+  if (snap.empty) { alert("Клиент с таким QR не найден"); return; }
+  const d = snap.docs[0];
+  currentClient = { phone: d.id, ...d.data() };
+  // Пересчитать цены в корзине
+  cart.forEach(item => {
+    const product = products.find(p => p.barcode === item.barcode);
+    if (product) item.price = product.discountPrice;
+  });
+  renderCart();
+  const banner = document.getElementById("clientBanner");
+  banner.className = "message ok";
+  banner.innerHTML = `🎫 Клиент: <b>${escapeHtml(currentClient.name)}</b> (${formatPhoneDisplay(currentClient.phone)}) — применены цены со скидкой.`;
+  banner.style.display = "block";
+}
+
+scanInput.addEventListener("keypress", async e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const qty = parseInt(qtyInput.value) || 1;
+    await processScan(scanInput.value, qty);
+    scanInput.value = "";
+    scanInput.focus();
+  }
+});
+
+document.getElementById("addBtn").onclick = async () => {
+  const qty = parseInt(qtyInput.value) || 1;
+  await processScan(scanInput.value, qty);
+  scanInput.value = "";
+  scanInput.focus();
+};
+
+function renderCart() {
+  const tb = document.getElementById("cartBody");
+  if (!cart.length) {
+    tb.innerHTML = '<tr><td colspan="5" style="text-align:center">Корзина пуста</td></tr>';
+    updateTotal(); return;
+  }
+  tb.innerHTML = cart.map((it, i) => `
+    <tr>
+      <td>${escapeHtml(it.name)}</td>
+      <td>${it.price.toFixed(2)} ₽</td>
+      <td>${it.quantity}</td>
+      <td>${(it.price * it.quantity).toFixed(2)} ₽</td>
+      <td><button class="btn-danger" data-rm="${i}" style="padding:4px 10px">✕</button></td>
+    </tr>
+  `).join("");
+  tb.querySelectorAll("[data-rm]").forEach(b => {
+    b.onclick = () => {
+      cart.splice(parseInt(b.dataset.rm), 1);
+      renderCart();
+    };
+  });
+  updateTotal();
+}
+
+function updateTotal() {
+  const t = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  document.getElementById("totalAmount").textContent = t.toFixed(2);
+}
+
+document.getElementById("clearCartBtn").onclick = () => {
+  cart = []; discount = 0; currentClient = null;
+  document.getElementById("clientBanner").style.display = "none";
+  renderCart();
+};
+
+// ---------- Оплата ----------
+document.getElementById("payBtn").onclick = () => {
+  if (!cart.length) { alert("Корзина пуста"); return; }
+  document.getElementById("modalPay").classList.add("active");
+  const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  document.getElementById("cashGiven").value = total.toFixed(2);
+};
+document.getElementById("payCancelBtn").onclick = () => {
+  document.getElementById("modalPay").classList.remove("active");
+};
+document.getElementById("payMethod").onchange = e => {
+  document.getElementById("cashField").style.display = e.target.value === "cash" ? "block" : "none";
+};
+document.getElementById("cashGiven").oninput = () => {
+  const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const given = parseFloat(document.getElementById("cashGiven").value) || 0;
+  const box = document.getElementById("changeBox");
+  if (given >= total) {
+    box.textContent = `Сдача: ${(given - total).toFixed(2)} ₽`;
+    box.className = "message ok";
+    box.style.display = "block";
+  } else {
+    box.style.display = "none";
+  }
+};
+
+document.getElementById("payConfirmBtn").onclick = async () => {
+  const method = document.getElementById("payMethod").value;
+  const total = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const given = method === "cash" ? parseFloat(document.getElementById("cashGiven").value) || 0 : total;
+  if (method === "cash" && given < total) { alert("Недостаточно средств"); return; }
+
+  const receiptNumber = String(Date.now()).slice(-6);
+  const receipt = {
+    shopId: shop.id,
+    shopName: shop.name || "",
+    cashierLogin: me.login || "",
+    number: receiptNumber,
+    items: cart.map(i => ({ ...i })),
+    subtotal: total,
+    discount: 0,
+    total,
+    method,
+    cashGiven: given,
+    change: method === "cash" ? given - total : 0,
+    clientPhone: currentClient ? currentClient.phone : null,
+    clientName: currentClient ? currentClient.name : null,
+    createdAt: serverTimestamp()
+  };
+
+  try {
+    await addDoc(collection(db, "receipts"), receipt);
+    document.getElementById("modalPay").classList.remove("active");
+    showReceipt(receipt);
+    cart = []; discount = 0; currentClient = null;
+    document.getElementById("clientBanner").style.display = "none";
+    renderCart();
+  } catch (e) {
+    alert("Ошибка сохранения чека: " + e.message);
+  }
+};
+
+// ---------- Чек ----------
+function showReceipt(r) {
+  const date = new Date().toLocaleString("ru-RU");
+  let html = `
+    <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px">
+      <div style="font-size:15px;font-weight:bold">${escapeHtml(shop.name || "Магазин")}</div>
+      <div style="font-size:10px">${escapeHtml(shop.address || "")}</div>
+      <div style="font-size:12px;font-weight:bold;margin-top:6px">КАССОВЫЙ ЧЕК</div>
+    </div>
+    <div style="font-size:11px;border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px">
+      <div>Чек №: ${escapeHtml(r.number)}</div>
+      <div>Дата: ${date}</div>
+      ${r.clientName ? `<div>Покупатель: ${escapeHtml(r.clientName)}</div>` : ""}
+    </div>
+    <table style="width:100%;font-size:11px;border-collapse:collapse">
+      <thead><tr><th style="text-align:left;border-bottom:1px solid #000;padding:3px 0">Товар</th><th style="text-align:center;border-bottom:1px solid #000">Кол</th><th style="text-align:right;border-bottom:1px solid #000">Сумма</th></tr></thead>
+      <tbody>
+  `;
+  r.items.forEach(it => {
+    html += `<tr><td style="padding:2px 0">${escapeHtml(it.name)}</td><td style="text-align:center">${it.quantity}</td><td style="text-align:right">${(it.price*it.quantity).toFixed(2)}</td></tr>`;
+  });
+  html += `</tbody></table>
+    <div style="border-top:1px dashed #000;padding-top:6px;margin-top:6px;font-size:11px">
+      <div>Подытог: ${r.subtotal.toFixed(2)} ₽</div>
+      <div style="font-size:14px;font-weight:bold;border-top:1px solid #000;border-bottom:1px solid #000;padding:4px 0;margin:4px 0">
+        ИТОГО: ${r.total.toFixed(2)} ₽
+      </div>
+      <div>Оплата: ${r.method === "cash" ? "НАЛИЧНЫЕ" : "КАРТА"}</div>
+      ${r.method === "cash" ? `<div>Получено: ${r.cashGiven.toFixed(2)} ₽</div><div>Сдача: ${r.change.toFixed(2)} ₽</div>` : ""}
+      ${r.clientPhone ? `<div>✅ Чек отправлен в историю клиента</div>` : ""}
+    </div>
+    <div style="text-align:center;font-size:10px;margin-top:8px">Спасибо за покупку!</div>
+  `;
+  document.getElementById("receiptBody").innerHTML = html;
+  document.getElementById("modalReceipt").classList.add("active");
+}
+
+document.getElementById("printReceiptBtn").onclick = () => window.print();
+document.getElementById("closeReceiptBtn").onclick = () => {
+  document.getElementById("modalReceipt").classList.remove("active");
+};
+
+// ---------- Вкладки ----------
+document.querySelectorAll(".tab-btn").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    document.getElementById("tab-" + b.dataset.tab).classList.add("active");
+  };
+});
+
+// Печать только чека
+const printStyle = document.createElement("style");
+printStyle.textContent = `
+  @media print {
+    body * { visibility: hidden !important; }
+    #modalReceipt, #modalReceipt * { visibility: visible !important; }
+    #modalReceipt { position: absolute; top: 0; left: 0; background: #fff; }
+    #modalReceipt .modal-actions { display: none !important; }
+  }
+`;
+document.head.appendChild(printStyle);
+</script>
+</body>
+</html>
