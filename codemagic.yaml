@@ -1,0 +1,33 @@
+workflows:
+  kassa-ios-unsigned:
+    name: Kassa Offline iOS (unsigned IPA for Windows sideloading)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: xcodegen generate --spec project.yml
+      - name: Build unsigned iOS app
+        script: >-
+          xcodebuild
+          -project KassaOffline.xcodeproj
+          -scheme KassaOffline
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+          build
+      - name: Package unsigned IPA
+        script: |
+          rm -rf Payload KassaOffline-unsigned.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/KassaOffline.app Payload/
+          /usr/bin/ditto -c -k Payload KassaOffline-unsigned.ipa
+          unzip -l KassaOffline-unsigned.ipa
+    artifacts:
+      - KassaOffline-unsigned.ipa
+      - build/Build/Products/Release-iphoneos/KassaOffline.app

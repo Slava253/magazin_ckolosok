@@ -1,0 +1,25 @@
+name: KassaOffline
+options:
+  bundleIdPrefix: ru.kursivmarket
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  KassaOffline:
+    type: application
+    platform: iOS
+    sources:
+      - path: KassaOffline/KassaOfflineApp.swift
+      - path: KassaOffline/index.html
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.kursivmarket.kassaoffline
+        PRODUCT_NAME: KassaOffline
+        INFOPLIST_KEY_CFBundleDisplayName: Касса
+        INFOPLIST_KEY_NSCameraUsageDescription: Камера используется для сканирования штрихкодов товаров.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
